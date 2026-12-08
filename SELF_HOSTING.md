@@ -7,3 +7,5 @@ Les caches et sessions RC3 sont isolés par origine. Les anciens caches collabor
 Qualification: tester Auth, REST, Realtime, droits RLS avec deux comptes, refus d'accès tiers, coupure serveur, reprise, redémarrage, accès Wi-Fi et mobile. Aucune base n'a été initialisée par ce lot.
 
 Après upgrade-082.sql, appliquer upgrade-064.sql (métadonnées et édition des articles). Migration non exécutée ni qualifiée.
+
+Après upgrade-064.sql, appliquer upgrade-065.sql pour la création atomique des listes partagées. Qualification RLS et RPC requise.
