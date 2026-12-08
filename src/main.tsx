@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Shared} from './shared';
 import {ServerSettings} from './server-settings';
+import {backup,importLists,templates,suggestions} from './local-tools';
 import './style.css';
 
 type Item={id:string;name:string;qty:string;category:string;done:boolean};
@@ -29,15 +30,15 @@ function Local(){
   reset();
  };
  return <main>
-  <header><div><Brand/><small>Version 0.9.0 RC3 · espace local</small><h1>{list?.name||'Mes listes'}</h1></div><button className="ghost" onClick={()=>setData(d=>({...d,dark:!d.dark}))}>{data.dark?'☀️':'🌙'}</button></header>
+  <header><div><Brand/><small>Version 0.9.0 RC6 · espace local</small><h1>{list?.name||'Mes listes'}</h1></div><button className="ghost" onClick={()=>setData(d=>({...d,dark:!d.dark}))}>{data.dark?'☀️':'🌙'}</button></header>
   {error&&<p role="alert">La sauvegarde locale a échoué.</p>}
   {list&&<button className="ghost" onClick={()=>{setActive(null);reset()}}>← Mes listes</button>}
   <form onSubmit={save}><label>{edit?'Modifier':list?'Nouvel article':'Nouvelle liste'}<input required maxLength={100} value={name} onChange={e=>N(e.target.value)} placeholder={list?'Ex. Tomates':'Ex. Courses'}/></label>
    {list&&<div className="fields"><label>Quantité<input maxLength={40} value={qty} onChange={e=>Q(e.target.value)}/></label><label>Catégorie<input maxLength={60} value={category} onChange={e=>C(e.target.value)}/></label></div>}
-   <button>{edit?'Enregistrer':'+ Ajouter'}</button>{edit&&<button type="button" className="ghost" onClick={reset}>Annuler</button>}</form>
-  {!list?<section>{data.lists.length===0&&<p className="empty">Crée ta première liste pour commencer.</p>}
+   {list&&!edit&&name.trim()&&<div className="suggestions">{suggestions(data.lists,name).map(i=><button type="button" className="ghost" key={i.id} onClick={()=>{N(i.name);Q(i.qty);C(i.category)}}>{i.name}</button>)}</div>}<button>{edit?'Enregistrer':'+ Ajouter'}</button>{edit&&<button type="button" className="ghost" onClick={reset}>Annuler</button>}</form>
+  {!list?<section><details><summary>Sauvegardes et modèles</summary><div className="actions"><button onClick={()=>{const u=URL.createObjectURL(new Blob([backup(data.lists)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='listalya-sauvegarde.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}}>Exporter JSON</button><label>Importer sans écraser<input type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(f.size>5000000)throw Error('Fichier trop volumineux');const lists=importLists(await f.text());setData(d=>({...d,lists:[...d.lists,...lists]}))}catch(err){alert(String(err))}}}/></label></div><div className="actions">{templates.map(t=><button key={t.name} onClick={()=>setData(d=>({...d,lists:[...d.lists,{id:uuid(),name:t.name,icon:t.icon,items:t.items.map(name=>({id:uuid(),name,qty:'',category:'',done:false}))}]}))}>{t.icon} {t.name}</button>)}</div></details>{data.lists.length===0&&<p className="empty">Crée ta première liste pour commencer.</p>}
    {data.lists.map(l=>{const done=l.items.filter(i=>i.done).length;return <article key={l.id}>
-    <button className="open" onClick={()=>{setActive(l.id);reset()}}><strong style={{color:l.color}}>{l.icon} {l.name}</strong><span>{done}/{l.items.length} terminés →</span><progress max={Math.max(l.items.length,1)} value={done}/></button>
+    <button className="open" onClick={()=>{setActive(l.id);S('');H(false);reset()}}><strong style={{color:l.color}}>{l.icon} {l.name}</strong><span>{done}/{l.items.length} terminés →</span><progress max={Math.max(l.items.length,1)} value={done}/></button>
     <div className="actions"><label>Couleur<input type="color" value={l.color||'#ff354f'} onChange={e=>setData(d=>({...d,lists:d.lists.map(x=>x.id===l.id?{...x,color:e.target.value}:x)}))}/></label>
     <select aria-label="Icône" value={l.icon||''} onChange={e=>setData(d=>({...d,lists:d.lists.map(x=>x.id===l.id?{...x,icon:e.target.value}:x)}))}>{['','🛒','🏠','✈️','🎁','📋'].map(x=><option key={x} value={x}>{x||'Sans icône'}</option>)}</select>
     <button className="ghost" onClick={()=>setData(d=>({...d,lists:[...d.lists,{...l,id:uuid(),name:l.name+' (copie)',items:l.items.map(i=>({...i,id:uuid(),done:false}))}]}))}>Dupliquer</button>
