@@ -20,13 +20,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - run: npm install
       - run: npm test
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
-      - run: npx capacitor-assets generate --android
+      - run: npm run android:assets
       - run: bash gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4
