@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,useCallback} from 'react';
 import type {Session} from '@supabase/supabase-js';
+import {InviteQR,InviteScan} from './invite-qr';
 import {cloud,serverScope} from './cloud';
 import {read,write,overlay,type Item,type Op} from './queue';
 type Group={id:string;name:string;owner_id:string};
@@ -28,7 +29,7 @@ export function Shared(){
   I(overlay(i.data||[],read<Op[]>(queueKey,[]).filter(o=>o.list===active)));
  },[user,group,active,queueKey,cacheKey]);
  const flush=useCallback(async()=>{if(!cloud||!user||flushing.current||!navigator.onLine)return;flushing.current=true;
-  try{while(true){const q=read<Op[]>(queueKey,[]);SP(q.length);if(!q.length)break;const o=q[0];
+  try{while(true){const q=read<Op[]>(queueKey,[]);SP(q.length);if(!q.length)break;const sessionCheck=await cloud.auth.getSession();if(sessionCheck.data.session?.user.id!==user)break;const o=q[0];
    const r=await cloud.rpc('apply_item_op',{op_id:o.id,kind:o.kind,item_id:o.item,target_list:o.list,patch:o.patch});
    if(r.error){M('Synchronisation suspendue : '+r.error.message);break}
    write(queueKey,read<Op[]>(queueKey,[]).filter(x=>x.id!==o.id));
@@ -52,15 +53,15 @@ export function Shared(){
   <label>Mot de passe<input type="password" minLength={8} required value={password} onChange={e=>P(e.target.value)}/></label>
   <button disabled={busy}>Se connecter</button><button type="button" disabled={busy||!email||password.length<8} onClick={()=>void run(async()=>{const r=await db.auth.signUp({email,password});if(!r.error)M('Vérifie ton e-mail si une confirmation est requise.');return r})}>Créer un compte</button></form><p role="status">{message}</p></main>;
  const current=groups.find(g=>g.id===group),selected=lists.find(l=>l.id===active);
- return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC3 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
+ return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC6 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
  <button className="ghost" onClick={()=>void run(()=>db.auth.signOut())}>Déconnexion</button></header>
  <p className="status">{live?'● Temps réel connecté':'○ Temps réel indisponible'} · {pending} modification(s) en attente · {session.user.email}</p><p role="status">{message}</p>
  {pending>0&&<button className="ghost" onClick={()=>{if(confirm('Abandonner la première modification en attente ?')){const q=read<Op[]>(queueKey,[]);write(queueKey,q.slice(1));SP(q.length-1);void refresh()}}}>Abandonner la première modification</button>}
  {group&&<button className="ghost" onClick={()=>{N('');V('');if(active)A('');else SG('')}}>← Retour</button>}
  {!group?<><form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('create_group',{group_name:name.trim()});if(!r.error)N('');return r})}}><label>Créer un groupe<input value={name} onChange={e=>N(e.target.value)} required maxLength={100}/></label><button disabled={busy}>Créer</button></form>
- <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('join_group',{code:code.trim()});if(!r.error)K('');return r})}}><label>Code d’invitation<input value={code} onChange={e=>K(e.target.value)} required/></label><button disabled={busy}>Rejoindre</button></form>
+ <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('join_group',{code:code.trim()});if(!r.error)K('');return r})}}><label>Code d’invitation<input value={code} onChange={e=>K(e.target.value)} required/></label><InviteScan onCode={K}/><button disabled={busy}>Rejoindre</button></form>
  {groups.map(g=><article key={g.id}><button className="open" onClick={()=>SG(g.id)}>{g.name} →</button></article>)}</>:
- !active?<>{current?.owner_id===user&&<article><button onClick={()=>void run(async()=>{const r=await db.rpc('invite_code',{gid:group});if(!r.error)V(r.data||'');return r})}>Afficher l’invitation</button>{invite&&<p className="invite">{invite}</p>}
+ !active?<>{current?.owner_id===user&&<article><button onClick={()=>void run(async()=>{const r=await db.rpc('invite_code',{gid:group});if(!r.error)V(r.data||'');return r})}>Afficher l’invitation</button>{invite&&<><p className="invite">{invite}</p><InviteQR code={invite}/><small>Ce code donne accès au groupe : partage-le uniquement avec les personnes invitées.</small></>}
  <button onClick={()=>void run(async()=>{const r=await db.rpc('group_members',{gid:group});if(!r.error)SM(r.data||[]);return r})}>Membres</button>
  {members.map(m=><p key={m}>{m===user?'Moi':m}{m!==user&&<button className="danger" onClick={()=>void run(()=>db.rpc('remove_member',{gid:group,member_id:m}))}>Révoquer</button>}</p>)}
  <button onClick={()=>void run(async()=>{const r=await db.rpc('rotate_invite',{gid:group});if(!r.error)V(r.data||'');return r})}>Renouveler l’invitation</button></article>}
