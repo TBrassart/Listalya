@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,useCallback} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {InviteQR,InviteScan} from './invite-qr';
+import {InviteQR,InviteScan,LiveScan} from './invite-qr';
 import {cloud,serverScope} from './cloud';
 import {read,write,overlay,type Item,type Op} from './queue';
 type Group={id:string;name:string;owner_id:string};
@@ -60,7 +60,7 @@ export function Shared(){
  {pending>0&&<button className="ghost" onClick={()=>{if(confirm('Abandonner la première modification en attente ?')){const q=read<Op[]>(queueKey,[]);write(queueKey,q.slice(1));SP(q.length-1);void refresh()}}}>Abandonner la première modification</button>}
  {group&&<button className="ghost" onClick={()=>{N('');V('');SE(null);Q('');C('');if(active)A('');else SG('')}}>← Retour</button>}
  {!group?<><form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('create_group',{group_name:name.trim()});if(!r.error)N('');return r})}}><label>Créer un groupe<input value={name} onChange={e=>N(e.target.value)} required maxLength={100}/></label><button disabled={busy}>Créer</button></form>
- <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('join_group',{code:code.trim()});if(!r.error)K('');return r})}}><label>Code d’invitation<input value={code} onChange={e=>K(e.target.value)} required/></label><InviteScan onCode={K}/><button disabled={busy}>Rejoindre</button></form>
+ <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('join_group',{code:code.trim()});if(!r.error)K('');return r})}}><label>Code d’invitation<input value={code} onChange={e=>K(e.target.value)} required/></label><InviteScan onCode={K}/><LiveScan onCode={K}/><button disabled={busy}>Rejoindre</button></form>
  {groups.map(g=><article key={g.id}><button className="open" onClick={()=>SG(g.id)}>{g.name} →</button></article>)}</>:
  !active?<>{current?.owner_id===user&&<article><button onClick={()=>void run(async()=>{const r=await db.rpc('invite_code',{gid:group});if(!r.error)V(r.data||'');return r})}>Afficher l’invitation</button>{invite&&<><p className="invite">{invite}</p><InviteQR code={invite}/><button onClick={async()=>{try{await navigator.clipboard.writeText(invite);M('Code copié')}catch{M('Copie indisponible : sélectionner le code.')}}}>Copier</button><button onClick={async()=>{try{if(navigator.share)await navigator.share({title:'Invitation Listalya',text:invite});else M('Partage natif indisponible : copier le code.')}catch{}}}>Partager</button><small>Ce code donne accès au groupe : partage-le uniquement avec les personnes invitées.</small></>}
  <button onClick={()=>void run(async()=>{const r=await db.rpc('group_members',{gid:group});if(!r.error)SM(r.data||[]);return r})}>Membres</button>
