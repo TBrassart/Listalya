@@ -4,12 +4,13 @@ import {InviteQR,InviteScan} from './invite-qr';
 import {cloud,serverScope} from './cloud';
 import {read,write,overlay,type Item,type Op} from './queue';
 type Group={id:string;name:string;owner_id:string};
-type SharedList={id:string;name:string;group_id:string};
+type SharedList={color?:string;icon?:string;id:string;name:string;group_id:string};
 export function Shared(){
  const [session,S]=useState<Session|null>(null),[ready,R]=useState(false),[email,E]=useState(''),[password,P]=useState('');
  const [groups,G]=useState<Group[]>([]),[group,SG]=useState(''),[lists,L]=useState<SharedList[]>([]),[active,A]=useState(''),[items,I]=useState<Item[]>([]);
  const [name,N]=useState(''),[qty,Q]=useState(''),[category,C]=useState(''),[code,K]=useState(''),[invite,V]=useState(''),[members,SM]=useState<string[]>([]);
  const [history,HH]=useState<{kind:string;created_at:string}[]>([]);const [message,M]=useState(''),[busy,B]=useState(false),[live,T]=useState(false),[pending,SP]=useState(0),[shopping,H]=useState(false),[search,SS]=useState('');
+ const [editing,SE]=useState<string|null>(null);
  const refreshing=useRef(0),flushing=useRef(false);
  const user=session?.user.id;
  // Legacy prefixes intentionally preserved to avoid erasing existing Listéo data.
@@ -20,7 +21,7 @@ export function Shared(){
   G(g.data||[]);try{write(('listalya.groups.'+serverScope+'.')+user,g.data)}catch{}
   if(group&&!(g.data||[]).some(x=>x.id===group)){for(const k of Object.keys(localStorage))if(k.startsWith(('listalya.cache.'+serverScope+'.')+user+'.')||k.startsWith(('listalya.lists.'+serverScope+'.')+user+'.'))localStorage.removeItem(k);SG('');A('');L([]);I([]);M('Accès au groupe retiré.');return}
   if(!group){L([]);I([]);return}
-  const l=await cloud.from('lists').select('id,name,group_id').eq('group_id',group).order('name');if(ticket!==refreshing.current)return;
+  const l=await cloud.from('lists').select('id,name,group_id,color,icon').eq('group_id',group).order('name');if(ticket!==refreshing.current)return;
   if(l.error){M(l.error.message);return}L(l.data||[]);try{write(('listalya.lists.'+serverScope+'.')+user+'.'+group,l.data)}catch{}
   if(active&&!(l.data||[]).some(x=>x.id===active)){A('');I([]);return}
   if(!active){I([]);return}
@@ -53,26 +54,26 @@ export function Shared(){
   <label>Mot de passe<input type="password" minLength={8} required value={password} onChange={e=>P(e.target.value)}/></label>
   <button disabled={busy}>Se connecter</button><button type="button" disabled={busy||!email||password.length<8} onClick={()=>void run(async()=>{const r=await db.auth.signUp({email,password});if(!r.error)M('Vérifie ton e-mail si une confirmation est requise.');return r})}>Créer un compte</button></form><p role="status">{message}</p></main>;
  const current=groups.find(g=>g.id===group),selected=lists.find(l=>l.id===active);
- return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC6 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
+ return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC6.4 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
  <button className="ghost" onClick={()=>void run(()=>db.auth.signOut())}>Déconnexion</button></header>
  <p className="status">{live?'● Temps réel connecté':'○ Temps réel indisponible'} · {pending} modification(s) en attente · {session.user.email}</p><p role="status">{message}</p>
  {pending>0&&<button className="ghost" onClick={()=>{if(confirm('Abandonner la première modification en attente ?')){const q=read<Op[]>(queueKey,[]);write(queueKey,q.slice(1));SP(q.length-1);void refresh()}}}>Abandonner la première modification</button>}
- {group&&<button className="ghost" onClick={()=>{N('');V('');if(active)A('');else SG('')}}>← Retour</button>}
+ {group&&<button className="ghost" onClick={()=>{N('');V('');SE(null);Q('');C('');if(active)A('');else SG('')}}>← Retour</button>}
  {!group?<><form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('create_group',{group_name:name.trim()});if(!r.error)N('');return r})}}><label>Créer un groupe<input value={name} onChange={e=>N(e.target.value)} required maxLength={100}/></label><button disabled={busy}>Créer</button></form>
  <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.rpc('join_group',{code:code.trim()});if(!r.error)K('');return r})}}><label>Code d’invitation<input value={code} onChange={e=>K(e.target.value)} required/></label><InviteScan onCode={K}/><button disabled={busy}>Rejoindre</button></form>
  {groups.map(g=><article key={g.id}><button className="open" onClick={()=>SG(g.id)}>{g.name} →</button></article>)}</>:
- !active?<>{current?.owner_id===user&&<article><button onClick={()=>void run(async()=>{const r=await db.rpc('invite_code',{gid:group});if(!r.error)V(r.data||'');return r})}>Afficher l’invitation</button>{invite&&<><p className="invite">{invite}</p><InviteQR code={invite}/><small>Ce code donne accès au groupe : partage-le uniquement avec les personnes invitées.</small></>}
+ !active?<>{current?.owner_id===user&&<article><button onClick={()=>void run(async()=>{const r=await db.rpc('invite_code',{gid:group});if(!r.error)V(r.data||'');return r})}>Afficher l’invitation</button>{invite&&<><p className="invite">{invite}</p><InviteQR code={invite}/><button onClick={async()=>{try{await navigator.clipboard.writeText(invite);M('Code copié')}catch{M('Copie indisponible : sélectionner le code.')}}}>Copier</button><button onClick={async()=>{try{if(navigator.share)await navigator.share({title:'Invitation Listalya',text:invite});else M('Partage natif indisponible : copier le code.')}catch{}}}>Partager</button><small>Ce code donne accès au groupe : partage-le uniquement avec les personnes invitées.</small></>}
  <button onClick={()=>void run(async()=>{const r=await db.rpc('group_members',{gid:group});if(!r.error)SM(r.data||[]);return r})}>Membres</button>
  {members.map(m=><p key={m}>{m===user?'Moi':m}{m!==user&&<button className="danger" onClick={()=>void run(()=>db.rpc('remove_member',{gid:group,member_id:m}))}>Révoquer</button>}</p>)}
  <button onClick={()=>void run(async()=>{const r=await db.rpc('rotate_invite',{gid:group});if(!r.error)V(r.data||'');return r})}>Renouveler l’invitation</button></article>}
  <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.from('lists').insert({group_id:group,name:name.trim()});if(!r.error)N('');return r})}}><label>Nouvelle liste<input required maxLength={100} value={name} onChange={e=>N(e.target.value)}/></label><button disabled={busy}>Ajouter</button></form>
- {lists.map(l=><article key={l.id}><button className="open" onClick={()=>{A(l.id);HH([])}}>{l.name} →</button><button className="danger" onClick={()=>{if(confirm('Supprimer pour tous les membres ?'))void run(()=>db.from('lists').delete().eq('id',l.id))}}>Supprimer</button></article>)}</>:
- <><form onSubmit={e=>{e.preventDefault();if(!name.trim())return;const id=crypto.randomUUID();enqueue('insert',id,{id,list_id:active,name:name.trim(),qty,category,done:false});N('');Q('');C('')}}>
- <label>Article<input required maxLength={100} value={name} onChange={e=>N(e.target.value)}/></label><div className="fields"><label>Quantité<input maxLength={40} value={qty} onChange={e=>Q(e.target.value)}/></label><label>Catégorie<input maxLength={60} value={category} onChange={e=>C(e.target.value)}/></label></div><button>Ajouter</button></form>
+ {lists.map(l=><article key={l.id}><button className="open" onClick={()=>{A(l.id);HH([])}}><span style={{color:l.color}}>{l.icon} {l.name} →</span></button><button className="ghost" onClick={()=>{const n=prompt('Nom de la liste',l.name);if(n?.trim())void run(()=>db.from('lists').update({name:n.trim()}).eq('id',l.id))}}>Renommer</button><label>Couleur<input type="color" value={l.color||'#ff354f'} onChange={e=>void run(()=>db.from('lists').update({color:e.target.value}).eq('id',l.id))}/></label><select aria-label="Icône" value={l.icon||''} onChange={e=>void run(()=>db.from('lists').update({icon:e.target.value}).eq('id',l.id))}>{['','🛒','🏠','✈️','🎁','📋'].map(x=><option key={x} value={x}>{x||'Sans icône'}</option>)}</select><button className="danger" onClick={()=>{if(confirm('Supprimer pour tous les membres ?'))void run(()=>db.from('lists').delete().eq('id',l.id))}}>Supprimer</button></article>)}</>:
+ <><form onSubmit={e=>{e.preventDefault();if(!name.trim())return;const id=editing||crypto.randomUUID();if(editing)enqueue('update',id,{name:name.trim(),qty,category});else enqueue('insert',id,{id,list_id:active,name:name.trim(),qty,category,done:false});SE(null);N('');Q('');C('')}}>
+ <label>Article<input required maxLength={100} value={name} onChange={e=>N(e.target.value)}/></label><div className="fields"><label>Quantité<input maxLength={40} value={qty} onChange={e=>Q(e.target.value)}/></label><label>Catégorie<input maxLength={60} value={category} onChange={e=>C(e.target.value)}/></label></div><button>{editing?'Enregistrer':'Ajouter'}</button>{editing&&<button type="button" className="ghost" onClick={()=>{SE(null);N('');Q('');C('')}}>Annuler</button>}</form>
  <div className="fields"><input aria-label="Rechercher" placeholder="Rechercher" value={search} onChange={e=>SS(e.target.value)}/><button className="ghost" onClick={()=>H(!shopping)}>{shopping?'Tout afficher':'Mode courses'}</button></div>
  <button className="ghost" onClick={()=>void run(async()=>{const r=await db.rpc('list_history',{target_list:active});if(!r.error)HH(r.data||[]);return r})}>Historique des modifications</button>{history.map((h,j)=><p key={j} className="status">{new Date(h.created_at).toLocaleString('fr-FR')} · {({insert:'Ajout',update:'Modification',delete:'Suppression'} as Record<string,string>)[h.kind]||h.kind}</p>)}<p>{items.filter(i=>i.done).length}/{items.length} terminés</p><progress max={Math.max(1,items.length)} value={items.filter(i=>i.done).length}/>
  {items.filter(i=>(!shopping||!i.done)&&i.name.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(a.done)-Number(b.done)||a.category.localeCompare(b.category)).map(i=><article className="item" key={i.id}>
  <label className={i.done?'done':''}><input type="checkbox" checked={i.done} onChange={e=>enqueue('update',i.id,{done:e.target.checked})}/><span>{i.name}<small>{i.qty} · {i.category}</small></span></label>
- <button className="danger" onClick={()=>enqueue('delete',i.id,{})}>×</button></article>)}</>}
+ <button className="ghost" onClick={()=>{SE(i.id);N(i.name);Q(i.qty);C(i.category)}}>Modifier</button><button className="danger" onClick={()=>enqueue('delete',i.id,{})}>×</button></article>)}</>}
  </main>;
 }
