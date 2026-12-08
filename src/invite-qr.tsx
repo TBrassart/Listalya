@@ -1,5 +1,14 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import {toDataURL} from 'qrcode';
 import jsQR from 'jsqr';
 export function InviteQR({code}:{code:string}){const [src,S]=useState('');useEffect(()=>{let alive=true;S('');toDataURL(code,{width:256,margin:4}).then(v=>{if(alive)S(v)}).catch(()=>{});return()=>{alive=false}},[code]);return src?<img className="invite-qr" src={src} alt="QR code d’invitation"/>:null}
 export function InviteScan({onCode}:{onCode:(s:string)=>void}){const [error,E]=useState('');return <label>Lire un QR code depuis une photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(f.size>15000000)throw Error('Image trop grande');const b=await createImageBitmap(f);try{const scale=Math.min(1,1600/Math.max(b.width,b.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*scale));c.height=Math.max(1,Math.round(b.height*scale));const ctx=c.getContext('2d');if(!ctx)throw Error('Image inaccessible');ctx.drawImage(b,0,0,c.width,c.height);const d=ctx.getImageData(0,0,c.width,c.height);const qr=jsQR(d.data,d.width,d.height);if(!qr||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(qr.data))throw Error('Invitation invalide');onCode(qr.data);E('')}finally{b.close()}}catch(err){E(String(err))}}}/><span role="status">{error}</span></label>}
+
+export function LiveScan({onCode}:{onCode:(s:string)=>void}){
+ const [open,O]=useState(false),[error,E]=useState('');const video=useRef<HTMLVideoElement>(null);
+ useEffect(()=>{if(!open)return;let alive=true,stream:MediaStream|undefined,timer:number|undefined;const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const stop=()=>{alive=false;stream?.getTracks().forEach(t=>t.stop());if(timer!==undefined)window.clearInterval(timer)};
+ (async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(!alive){stream.getTracks().forEach(t=>t.stop());return}const v=video.current;if(!v)throw Error('Caméra indisponible');v.srcObject=stream;await v.play();if(!alive)return;timer=window.setInterval(()=>{if(!ctx||!v.videoWidth)return;canvas.width=640;canvas.height=Math.round(640*v.videoHeight/v.videoWidth);ctx.drawImage(v,0,0,canvas.width,canvas.height);const d=ctx.getImageData(0,0,canvas.width,canvas.height);const q=jsQR(d.data,d.width,d.height);if(q&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(q.data)){onCode(q.data);stop();O(false)}},250)}catch(e){if(alive){E(String(e));O(false)}stop()}})();return stop
+ },[open,onCode]);
+ return <div><button type="button" className="ghost" onClick={()=>{E('');O(!open)}}>{open?'Fermer la caméra':'Scanner en direct'}</button>{open&&<video ref={video} playsInline muted style={{width:'100%'}}/>}<p role="status">{error}</p></div>
+}
