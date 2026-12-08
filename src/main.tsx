@@ -15,7 +15,7 @@ const initial:Data={lists:[],dark:false};
 function restore():Data{
  try{const x=JSON.parse(localStorage.getItem(storageKey)||'null');return x&&Array.isArray(x.lists)&&typeof x.dark==='boolean'?x:initial}catch{return initial}
 }
-export function Brand(){return <span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span>}
+export function Brand(){return <span className="brand"><img src={`${import.meta.env.BASE_URL}logo.png`} alt="" width="44" height="44"/>Listalya</span>}
 function Local(){
  const [data,setData]=useState(restore),[active,setActive]=useState<string|null>(null);
  const [name,N]=useState(''),[qty,Q]=useState(''),[category,C]=useState(''),[edit,E]=useState<string|null>(null);
