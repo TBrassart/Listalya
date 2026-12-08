@@ -8,7 +8,7 @@ export function Shared(){
  const [session,S]=useState<Session|null>(null),[ready,R]=useState(false),[email,E]=useState(''),[password,P]=useState('');
  const [groups,G]=useState<Group[]>([]),[group,SG]=useState(''),[lists,L]=useState<SharedList[]>([]),[active,A]=useState(''),[items,I]=useState<Item[]>([]);
  const [name,N]=useState(''),[qty,Q]=useState(''),[category,C]=useState(''),[code,K]=useState(''),[invite,V]=useState(''),[members,SM]=useState<string[]>([]);
- const [message,M]=useState(''),[busy,B]=useState(false),[live,T]=useState(false),[pending,SP]=useState(0),[shopping,H]=useState(false),[search,SS]=useState('');
+ const [history,HH]=useState<{kind:string;created_at:string}[]>([]);const [message,M]=useState(''),[busy,B]=useState(false),[live,T]=useState(false),[pending,SP]=useState(0),[shopping,H]=useState(false),[search,SS]=useState('');
  const refreshing=useRef(0),flushing=useRef(false);
  const user=session?.user.id;
  // Legacy prefixes intentionally preserved to avoid erasing existing Listéo data.
@@ -17,7 +17,7 @@ export function Shared(){
  const refresh=useCallback(async()=>{if(!cloud||!user)return;const ticket=++refreshing.current;
   const g=await cloud.from('groups').select('id,name,owner_id');if(ticket!==refreshing.current)return;if(g.error){M(g.error.message);return}
   G(g.data||[]);try{write('listeo.groups.'+user,g.data)}catch{}
-  if(group&&!(g.data||[]).some(x=>x.id===group)){SG('');A('');L([]);I([]);M('Accès au groupe retiré.');return}
+  if(group&&!(g.data||[]).some(x=>x.id===group)){for(const k of Object.keys(localStorage))if(k.startsWith('listeo.cache.'+user+'.')||k.startsWith('listeo.lists.'+user+'.'))localStorage.removeItem(k);SG('');A('');L([]);I([]);M('Accès au groupe retiré.');return}
   if(!group){L([]);I([]);return}
   const l=await cloud.from('lists').select('id,name,group_id').eq('group_id',group).order('name');if(ticket!==refreshing.current)return;
   if(l.error){M(l.error.message);return}L(l.data||[]);try{write('listeo.lists.'+user+'.'+group,l.data)}catch{}
@@ -36,7 +36,7 @@ export function Shared(){
  },[user,queueKey]);
  function enqueue(kind:Op['kind'],item:string,patch:Partial<Item>){try{const q=read<Op[]>(queueKey,[]);const op:Op={id:crypto.randomUUID(),list:active,kind,item,patch};write(queueKey,[...q,op]);SP(q.length+1);I(old=>overlay(old,[op]));void flush().then(refresh)}catch(e){M(String(e))}}
  useEffect(()=>{G(user?read<Group[]>('listeo.groups.'+user,[]):[]);SG('');A('');L([]);I([])},[user]);
- useEffect(()=>{L(user&&group?read<SharedList[]>('listeo.lists.'+user+'.'+group,[]):[]);A('');I([])},[user,group]);
+ useEffect(()=>{L(user&&group?read<SharedList[]>('listeo.lists.'+user+'.'+group,[]):[]);A('');I([]);HH([])},[user,group]);
  useEffect(()=>{if(user&&active)I(overlay(read<Item[]>(cacheKey,[]),read<Op[]>(queueKey,[]).filter(o=>o.list===active)))},[user,active,cacheKey,queueKey]);
  useEffect(()=>{if(!cloud||!user)return;SP(read<Op[]>(queueKey,[]).length);void refresh();
   const ch=cloud.channel('listalya-'+crypto.randomUUID()).on('postgres_changes',{event:'*',schema:'public',table:'lists'},()=>void refresh()).on('postgres_changes',{event:'*',schema:'public',table:'items'},()=>void refresh()).subscribe(s=>T(s==='SUBSCRIBED'));
@@ -52,7 +52,7 @@ export function Shared(){
   <label>Mot de passe<input type="password" minLength={8} required value={password} onChange={e=>P(e.target.value)}/></label>
   <button disabled={busy}>Se connecter</button><button type="button" disabled={busy||!email||password.length<8} onClick={()=>void run(async()=>{const r=await db.auth.signUp({email,password});if(!r.error)M('Vérifie ton e-mail si une confirmation est requise.');return r})}>Créer un compte</button></form><p role="status">{message}</p></main>;
  const current=groups.find(g=>g.id===group),selected=lists.find(l=>l.id===active);
- return <main><header><div><span className="brand">Listalya</span><small>0.9.0 RC2 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
+ return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC2 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
  <button className="ghost" onClick={()=>void run(()=>db.auth.signOut())}>Déconnexion</button></header>
  <p className="status">{live?'● Temps réel connecté':'○ Temps réel indisponible'} · {pending} modification(s) en attente · {session.user.email}</p><p role="status">{message}</p>
  {pending>0&&<button className="ghost" onClick={()=>{if(confirm('Abandonner la première modification en attente ?')){const q=read<Op[]>(queueKey,[]);write(queueKey,q.slice(1));SP(q.length-1);void refresh()}}}>Abandonner la première modification</button>}
@@ -65,11 +65,11 @@ export function Shared(){
  {members.map(m=><p key={m}>{m===user?'Moi':m}{m!==user&&<button className="danger" onClick={()=>void run(()=>db.rpc('remove_member',{gid:group,member_id:m}))}>Révoquer</button>}</p>)}
  <button onClick={()=>void run(async()=>{const r=await db.rpc('rotate_invite',{gid:group});if(!r.error)V(r.data||'');return r})}>Renouveler l’invitation</button></article>}
  <form onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await db.from('lists').insert({group_id:group,name:name.trim()});if(!r.error)N('');return r})}}><label>Nouvelle liste<input required maxLength={100} value={name} onChange={e=>N(e.target.value)}/></label><button disabled={busy}>Ajouter</button></form>
- {lists.map(l=><article key={l.id}><button className="open" onClick={()=>A(l.id)}>{l.name} →</button><button className="danger" onClick={()=>{if(confirm('Supprimer pour tous les membres ?'))void run(()=>db.from('lists').delete().eq('id',l.id))}}>Supprimer</button></article>)}</>:
+ {lists.map(l=><article key={l.id}><button className="open" onClick={()=>{A(l.id);HH([])}}>{l.name} →</button><button className="danger" onClick={()=>{if(confirm('Supprimer pour tous les membres ?'))void run(()=>db.from('lists').delete().eq('id',l.id))}}>Supprimer</button></article>)}</>:
  <><form onSubmit={e=>{e.preventDefault();if(!name.trim())return;const id=crypto.randomUUID();enqueue('insert',id,{id,list_id:active,name:name.trim(),qty,category,done:false});N('');Q('');C('')}}>
  <label>Article<input required maxLength={100} value={name} onChange={e=>N(e.target.value)}/></label><div className="fields"><label>Quantité<input maxLength={40} value={qty} onChange={e=>Q(e.target.value)}/></label><label>Catégorie<input maxLength={60} value={category} onChange={e=>C(e.target.value)}/></label></div><button>Ajouter</button></form>
  <div className="fields"><input aria-label="Rechercher" placeholder="Rechercher" value={search} onChange={e=>SS(e.target.value)}/><button className="ghost" onClick={()=>H(!shopping)}>{shopping?'Tout afficher':'Mode courses'}</button></div>
- <p>{items.filter(i=>i.done).length}/{items.length} terminés</p><progress max={Math.max(1,items.length)} value={items.filter(i=>i.done).length}/>
+ <button className="ghost" onClick={()=>void run(async()=>{const r=await db.rpc('list_history',{target_list:active});if(!r.error)HH(r.data||[]);return r})}>Historique des modifications</button>{history.map((h,j)=><p key={j} className="status">{new Date(h.created_at).toLocaleString('fr-FR')} · {({insert:'Ajout',update:'Modification',delete:'Suppression'} as Record<string,string>)[h.kind]||h.kind}</p>)}<p>{items.filter(i=>i.done).length}/{items.length} terminés</p><progress max={Math.max(1,items.length)} value={items.filter(i=>i.done).length}/>
  {items.filter(i=>(!shopping||!i.done)&&i.name.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(a.done)-Number(b.done)||a.category.localeCompare(b.category)).map(i=><article className="item" key={i.id}>
  <label className={i.done?'done':''}><input type="checkbox" checked={i.done} onChange={e=>enqueue('update',i.id,{done:e.target.checked})}/><span>{i.name}<small>{i.qty} · {i.category}</small></span></label>
  <button className="danger" onClick={()=>enqueue('delete',i.id,{})}>×</button></article>)}</>}
