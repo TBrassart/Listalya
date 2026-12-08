@@ -1,0 +1,4 @@
+export function normalize(s:string){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+export function move<T extends {id:string}>(items:T[],id:string,delta:number):T[]{const a=[...items],i=a.findIndex(x=>x.id===id),j=i+delta;if(i<0||j<0||j>=a.length)return a;[a[i],a[j]]=[a[j],a[i]];return a}
+export function rank<T extends {name:string}>(items:T[],query:string,preferred:T[]=[]):T[]{const q=normalize(query),seen=new Set<string>();return [...preferred,...items].filter(i=>{const k=normalize(i.name);if(!k.includes(q)||seen.has(k))return false;seen.add(k);return true}).slice(0,8)}
+export function inviteCode(value:string){const s=value.trim();let code=s;try{const u=new URL(s);if(u.protocol!=='listalya:'||u.hostname!=='invite')return '';code=u.searchParams.get('code')||''}catch{}return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)?code:''}
