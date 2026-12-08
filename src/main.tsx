@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Shared} from './shared';
+import {ServerSettings} from './server-settings';
 import './style.css';
 
 type Item={id:string;name:string;qty:string;category:string;done:boolean};
@@ -28,7 +29,7 @@ function Local(){
   reset();
  };
  return <main>
-  <header><div><Brand/><small>Version 0.9.0 RC2 · espace local</small><h1>{list?.name||'Mes listes'}</h1></div><button className="ghost" onClick={()=>setData(d=>({...d,dark:!d.dark}))}>{data.dark?'☀️':'🌙'}</button></header>
+  <header><div><Brand/><small>Version 0.9.0 RC3 · espace local</small><h1>{list?.name||'Mes listes'}</h1></div><button className="ghost" onClick={()=>setData(d=>({...d,dark:!d.dark}))}>{data.dark?'☀️':'🌙'}</button></header>
   {error&&<p role="alert">La sauvegarde locale a échoué.</p>}
   {list&&<button className="ghost" onClick={()=>{setActive(null);reset()}}>← Mes listes</button>}
   <form onSubmit={save}><label>{edit?'Modifier':list?'Nouvel article':'Nouvelle liste'}<input required maxLength={100} value={name} onChange={e=>N(e.target.value)} placeholder={list?'Ex. Tomates':'Ex. Courses'}/></label>
@@ -53,5 +54,5 @@ function Local(){
   <footer>Listalya · Vos listes, ensemble.</footer>
  </main>
 }
-function App(){const[shared,SS]=useState(false);return <><nav><button aria-pressed={!shared} onClick={()=>SS(false)}>Mes listes locales</button><button aria-pressed={shared} onClick={()=>SS(true)}>Listes partagées</button></nav>{shared?<Shared/>:<Local/>}</>}
+function App(){const[shared,SS]=useState(false),[settings,ST]=useState(false);if(settings)return <ServerSettings close={()=>ST(false)}/>;return <><nav><button aria-pressed={!shared} onClick={()=>SS(false)}>Mes listes locales</button><button aria-pressed={shared} onClick={()=>SS(true)}>Listes partagées</button><button aria-label="Paramètres serveur" onClick={()=>ST(true)}>⚙</button></nav>{shared?<Shared/>:<Local/>}</>}
 createRoot(document.getElementById('root')!).render(<App/>);
