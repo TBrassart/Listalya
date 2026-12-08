@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,useCallback} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {cloud} from './cloud';
+import {cloud,serverScope} from './cloud';
 import {read,write,overlay,type Item,type Op} from './queue';
 type Group={id:string;name:string;owner_id:string};
 type SharedList={id:string;name:string;group_id:string};
@@ -12,15 +12,15 @@ export function Shared(){
  const refreshing=useRef(0),flushing=useRef(false);
  const user=session?.user.id;
  // Legacy prefixes intentionally preserved to avoid erasing existing Listéo data.
- const queueKey='listeo.queue.'+user, cacheKey='listeo.cache.'+user+'.'+active;
+ const queueKey=('listalya.queue.'+serverScope+'.')+user, cacheKey=('listalya.cache.'+serverScope+'.')+user+'.'+active;
  useEffect(()=>{if(!cloud)return;let mounted=true;cloud.auth.getSession().then(({data,error})=>{if(mounted){S(data.session);R(true);if(error)M(error.message)}});const {data}=cloud.auth.onAuthStateChange((_event,s)=>{S(s);R(true)});return()=>{mounted=false;data.subscription.unsubscribe()}},[]);
  const refresh=useCallback(async()=>{if(!cloud||!user)return;const ticket=++refreshing.current;
   const g=await cloud.from('groups').select('id,name,owner_id');if(ticket!==refreshing.current)return;if(g.error){M(g.error.message);return}
-  G(g.data||[]);try{write('listeo.groups.'+user,g.data)}catch{}
-  if(group&&!(g.data||[]).some(x=>x.id===group)){for(const k of Object.keys(localStorage))if(k.startsWith('listeo.cache.'+user+'.')||k.startsWith('listeo.lists.'+user+'.'))localStorage.removeItem(k);SG('');A('');L([]);I([]);M('Accès au groupe retiré.');return}
+  G(g.data||[]);try{write(('listalya.groups.'+serverScope+'.')+user,g.data)}catch{}
+  if(group&&!(g.data||[]).some(x=>x.id===group)){for(const k of Object.keys(localStorage))if(k.startsWith(('listalya.cache.'+serverScope+'.')+user+'.')||k.startsWith(('listalya.lists.'+serverScope+'.')+user+'.'))localStorage.removeItem(k);SG('');A('');L([]);I([]);M('Accès au groupe retiré.');return}
   if(!group){L([]);I([]);return}
   const l=await cloud.from('lists').select('id,name,group_id').eq('group_id',group).order('name');if(ticket!==refreshing.current)return;
-  if(l.error){M(l.error.message);return}L(l.data||[]);try{write('listeo.lists.'+user+'.'+group,l.data)}catch{}
+  if(l.error){M(l.error.message);return}L(l.data||[]);try{write(('listalya.lists.'+serverScope+'.')+user+'.'+group,l.data)}catch{}
   if(active&&!(l.data||[]).some(x=>x.id===active)){A('');I([]);return}
   if(!active){I([]);return}
   const i=await cloud.from('items').select('*').eq('list_id',active).order('name');if(ticket!==refreshing.current)return;
@@ -35,8 +35,8 @@ export function Shared(){
   }}catch(e){M(String(e))}finally{SP(read<Op[]>(queueKey,[]).length);flushing.current=false}
  },[user,queueKey]);
  function enqueue(kind:Op['kind'],item:string,patch:Partial<Item>){try{const q=read<Op[]>(queueKey,[]);const op:Op={id:crypto.randomUUID(),list:active,kind,item,patch};write(queueKey,[...q,op]);SP(q.length+1);I(old=>overlay(old,[op]));void flush().then(refresh)}catch(e){M(String(e))}}
- useEffect(()=>{G(user?read<Group[]>('listeo.groups.'+user,[]):[]);SG('');A('');L([]);I([])},[user]);
- useEffect(()=>{L(user&&group?read<SharedList[]>('listeo.lists.'+user+'.'+group,[]):[]);A('');I([]);HH([])},[user,group]);
+ useEffect(()=>{G(user?read<Group[]>(('listalya.groups.'+serverScope+'.')+user,[]):[]);SG('');A('');L([]);I([])},[user]);
+ useEffect(()=>{L(user&&group?read<SharedList[]>(('listalya.lists.'+serverScope+'.')+user+'.'+group,[]):[]);A('');I([]);HH([])},[user,group]);
  useEffect(()=>{if(user&&active)I(overlay(read<Item[]>(cacheKey,[]),read<Op[]>(queueKey,[]).filter(o=>o.list===active)))},[user,active,cacheKey,queueKey]);
  useEffect(()=>{if(!cloud||!user)return;SP(read<Op[]>(queueKey,[]).length);void refresh();
   const ch=cloud.channel('listalya-'+crypto.randomUUID()).on('postgres_changes',{event:'*',schema:'public',table:'lists'},()=>void refresh()).on('postgres_changes',{event:'*',schema:'public',table:'items'},()=>void refresh()).subscribe(s=>T(s==='SUBSCRIBED'));
@@ -52,7 +52,7 @@ export function Shared(){
   <label>Mot de passe<input type="password" minLength={8} required value={password} onChange={e=>P(e.target.value)}/></label>
   <button disabled={busy}>Se connecter</button><button type="button" disabled={busy||!email||password.length<8} onClick={()=>void run(async()=>{const r=await db.auth.signUp({email,password});if(!r.error)M('Vérifie ton e-mail si une confirmation est requise.');return r})}>Créer un compte</button></form><p role="status">{message}</p></main>;
  const current=groups.find(g=>g.id===group),selected=lists.find(l=>l.id===active);
- return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC2 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
+ return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC3 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
  <button className="ghost" onClick={()=>void run(()=>db.auth.signOut())}>Déconnexion</button></header>
  <p className="status">{live?'● Temps réel connecté':'○ Temps réel indisponible'} · {pending} modification(s) en attente · {session.user.email}</p><p role="status">{message}</p>
  {pending>0&&<button className="ghost" onClick={()=>{if(confirm('Abandonner la première modification en attente ?')){const q=read<Op[]>(queueKey,[]);write(queueKey,q.slice(1));SP(q.length-1);void refresh()}}}>Abandonner la première modification</button>}
