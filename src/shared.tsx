@@ -61,7 +61,7 @@ export function Shared(){
   <label>Mot de passe<input type="password" minLength={8} required value={password} onChange={e=>P(e.target.value)}/></label>
   <button disabled={busy}>Se connecter</button><button type="button" disabled={busy||!email||password.length<8} onClick={()=>void run(async()=>{const r=await db.auth.signUp({email,password});if(!r.error)M('Vérifie ton e-mail si une confirmation est requise.');return r})}>Créer un compte</button></form><p role="status">{message}</p></main>;
  const current=groups.find(g=>g.id===group),selected=lists.find(l=>l.id===active);
- return <main><header><div><span className="brand"><img src="/logo.png" alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC6.6 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
+ return <main><header><div><span className="brand"><img src={`${import.meta.env.BASE_URL}logo.png`} alt="" width="44" height="44"/>Listalya</span><small>0.9.0 RC6.6 · espace partagé</small><h1>{selected?.name||current?.name||'Mes groupes'}</h1></div>
  <button className="ghost" onClick={()=>void run(()=>db.auth.signOut())}>Déconnexion</button></header>
  <p className="status">{live?'● Temps réel connecté':'○ Temps réel indisponible'} · {pending} modification(s) en attente · {session.user.email}</p><p role="status">{message}</p>
  {pending>0&&<button className="ghost" onClick={()=>{if(confirm('Abandonner la première modification en attente ?')){const q=read<Op[]>(queueKey,[]);write(queueKey,q.slice(1));SP(q.length-1);void refresh()}}}>Abandonner la première modification</button>}
