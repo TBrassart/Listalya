@@ -1,0 +1,1 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {mergeQuantity} from '../src/smart-items.ts';test('merge compatible quantities',()=>{assert.equal(mergeQuantity('1,5 kg','2 kg'),'3.5 kg');assert.equal(mergeQuantity('','2'),'3');assert.equal(mergeQuantity('1 kg','500 g'),null);assert.equal(mergeQuantity('un peu','2'),null)});
