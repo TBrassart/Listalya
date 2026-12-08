@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {overlay,read,write} from '../src/queue.ts';
+const item={id:'a',list_id:'l',name:'Pain',qty:'1',category:'',done:false};
+const op=(kind,patch={},id='a')=>({id:'op',list:'l',kind,item:id,patch});
+test('insert idempotent',()=>assert.deepEqual(overlay([item],[op('insert',item)]),[item]));
+test('update preserves fields',()=>assert.deepEqual(overlay([item],[op('update',{done:true})]),[{...item,done:true}]));
+test('delete',()=>assert.deepEqual(overlay([item],[op('delete')]),[]));
+test('independent articles',()=>assert.equal(overlay([item,{...item,id:'b'}],[op('update',{done:true})])[1].done,false));
+test('ordered operations',()=>assert.deepEqual(overlay([],[op('insert',item),op('update',{done:true}),op('delete')]),[]));
+test('persistent queue round trip',()=>{const store=new Map();globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};write('q',[op('delete')]);assert.deepEqual(read('q',[]),[op('delete')]);assert.deepEqual(read('missing',[]),[])});
